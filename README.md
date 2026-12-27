@@ -1,14 +1,27 @@
 # Kinu · 只狼角色工坊
 
-**作者 [Itukas](https://github.com/Itukas)** · Windows x64 · 中文界面 · v1.0.0 测试版
+**作者 [Itukas](https://github.com/Itukas)** · Windows x64 · 中文界面 · v1.3.1 测试版
 
 把带骨骼的人形 FBX 转换为《只狼》的角色替换 MOD。可以旋转查看模型、修正贴图、调整分区亮度，再导出完整的 `parts` 目录。
 
-[下载 Windows 免安装版](https://github.com/Itukas/Kinu/releases/download/v1.0.0/Kinu-Windows-x64.zip) · [版本说明](https://github.com/Itukas/Kinu/releases/tag/v1.0.0) · [反馈问题](https://github.com/Itukas/Kinu/issues)
+[下载 Windows x64 便携包](https://github.com/Itukas/Kinu/releases/download/v1.3.1/Kinu-1.3.1-Windows-x64.zip) · [版本说明](https://github.com/Itukas/Kinu/releases/tag/v1.3.1) · [反馈问题](https://github.com/Itukas/Kinu/issues)
+
+## 握姿与比例
+
+点「手部特写」查看静态右手握姿，点「全身」返回。预览不显示刀具，也不播放动作。调节臂长时手掌随手臂移动，手指不会吸附刀柄。袖口保持原样。
+比例和固定握姿会写入 MOD，收刀时右手也会保持弯曲。实际刀柄位置请在游戏中确认。旧版快照缺少指节信息时建议用随附的 1.3 插件重新导出。
+
+## Unity 改模导入
+
+导入随包的 Kinu-Unity-1.3.unitypackage，选中场景中的人形角色，通过 Tools → Kinu 勾选需要保留的网格，导出 .kinu 文件，再在工坊里打开。快照包括几何和贴图，请勿直接公开分享。
+
+## 环境光影预览
+
+切换工作室、白天、黄昏、室内、雪地、月夜和火光，勾选双视图即可同步比较。右侧环境光影面板只控制离线模拟，材质调色面板才会改变导出贴图。
 
 ## 快速开始
 
-1. 下载 Release 里的 **Kinu-Windows-x64.zip**，完整解压并保留 `_internal` 文件夹。双击 `Kinu.exe`，无需另装 Blender、Python 或 .NET。
+1. 使用 1.3.1 测试版压缩包，完整解压并保留 `_internal` 文件夹。双击 `Kinu.exe`，无需另装 Blender、Python 或 .NET。
 2. 选择「导入 FBX」，也可以把 FBX 拖到程序图标上。建议使用带 UV 和蒙皮权重的 T Pose 或 A Pose 模型。
 3. 检查左侧材质列表。缺图时选择贴图目录，或双击材质手动指定基础色图。
 4. 左键旋转，右键平移，滚轮缩放，双击复位。可以分别调整头发、脸、皮肤和服装的亮度。
@@ -41,3 +54,6 @@ Sekiro/
 [构建步骤](BUILD.txt) · [使用说明](使用说明.txt) · [许可证](LICENSE)
 
 Kinu 由 **Itukas** 开发。打包器使用 [SoulsFormats](https://github.com/JKAnderson/SoulsFormats) 和 [ZstdSharp](https://github.com/oleg-st/ZstdSharp)，FBX 读取使用 [ufbx](https://github.com/ufbx/ufbx)。第三方组件保留各自的作者署名与许可，详见发布包 Notices。
+
+
+

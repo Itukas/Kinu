@@ -3,6 +3,7 @@ from pathlib import Path
 HOME=Path(__file__).resolve().parent
 BIN=HOME/'bin'
 import numpy as np
+import motion
 from PIL import Image,ImageEnhance,ImageTk,ImageDraw,ImageFont
 import tkinter as tk
 from tkinter import ttk, filedialog,messagebox
@@ -11,11 +12,42 @@ def run(cmd):
  if r.returncode:raise ValueError((r.stderr or r.stdout).decode('utf8','replace')[:480] or '子程序退出 '+str(r.returncode))
  return r.stdout.decode('utf8','replace').strip()
 def norm(s):return re.sub('[^a-z0-9]','',s.lower().split(':')[-1])
-def read_fbx():
- f=open('raw','rb')
- def I():return struct.unpack('<i',f.read(4))[0]
- def S():return f.read(I()).decode('utf8','replace')
- nodes=[(S(),I(),np.frombuffer(f.read(12),'f').astype(float)) for _ in range(I())]
+def sleeve_weights(v,P,mesh):
+ # Helper chains driven by constraints can collapse to the chest on export.
+ for side in (0,25):
+  a,b,c=[P[k+side] for k in (9,13,14)]
+  length=np.linalg.norm(c-a)
+  if length<1e-5:continue
+  axis=(c-a)/length
+  rel=v[:,:3]-a
+  u=rel@axis/length
+  radius=np.linalg.norm(rel-u[:,None]*length*axis,axis=1)/length
+  if not np.any((u>.62)&(radius<.26)&(v[:,8]==6)) and not re.search("jacket|sleeve|outer|上着|袖|外套",mesh,re.I):continue
+  def smooth(x):
+   x=np.clip(x,0,1);return x*x*(3-2*x)
+  factor=smooth((u-.025)/.21)*smooth((.48-radius)/.19)
+  mask=(factor>0)&np.isin(v[:,8],[6,7+side,9+side,13+side,14+side])
+  m=factor[mask];x=u[mask];elbow=np.linalg.norm(b-a)/length
+  lower=smooth((x-elbow+.13)/.26);hand=smooth((x-.93)/.13)
+  v[mask,8:12]=[6,9+side,13+side,14+side]
+  v[mask,12:]=np.stack((1-m,m*(1-lower),m*lower*(1-hand),m*lower*hand),1)
+
+def read_fbx(kinu=None):
+ with open(kinu or 'raw','rb') as f:
+  if kinu and f.read(8) not in (b'KINU1200',b'KINU1300'):raise ValueError('文件格式不兼容，请使用随附的 Unity 导出插件。')
+  return parse_geometry(f,bool(kinu))
+def parse_geometry(f,unity):
+ def read(n):
+  if n<0 or n>256*1024*1024:raise ValueError('数据段大小异常')
+  b=f.read(n)
+  if len(b)!=n:raise ValueError('数据不完整，请重新导出')
+  return b
+ def I():return struct.unpack('<i',read(4))[0]
+ def S():return read(I()).decode('utf8','replace')
+ count=I()
+ if not 0<count<=100000 or (unity and not 19<=count<=49):raise ValueError('无效的骨架')
+ nodes=[(S(),I(),np.frombuffer(read(12),'f').astype(float)) for _ in range(count)]
+ if unity and any(parent!=-1 for _,parent,_ in nodes):raise ValueError('无效的骨骼层级')
  names={norm(n):j for j,(n,_,_) in enumerate(nodes)}
  matched={}
  def find(i,alias,side=''):
@@ -28,32 +60,36 @@ def read_fbx():
  for side,j,k in [('left',0,0),('right',25,10)]:
   for i,key in [(7,'shoulder clavicle'),(9,'upperarm arm'),(13,'lowerarm forearm elbow'),(14,'hand wrist')]:find(i+j,key,side)
   for i,key in [(98,'upperleg thigh upleg'),(102,'lowerleg shin calf leg knee'),(105,'foot ankle')]:find(i+k,key,side)
+ motion.match_fingers(names,matched)
  lookup={j:i for i,j in matched.items()}
  ids=[]
  for j in range(len(nodes)):
   while j>=0 and j not in lookup:j=nodes[j][1]
   ids.append(lookup.get(j,97))
+ Path('fingers.txt').write_text(str(sum(i in matched for i in range(40,55))))
  P={i:nodes[j][2] for i,j in matched.items()}
  A=[];mats={};files={};refs={}
  while (size:=I())!=-1:
-  mesh=f.read(size).decode('utf8','replace')
+  mesh=read(size).decode('utf8','replace')
   materials=[]
   for _ in range(I()):
-   name=S() or mesh;ref=S();data=f.read(I());key=mats.setdefault(name,'tex%03d'%len(mats));materials.append(key)
+   name=S() or mesh;ref=S();data=read(I());key=mats.setdefault(name,'tex%03d'%len(mats));materials.append(key)
    if ref:refs[name]=ref.replace(chr(92),'/').split('/')[-1]
    if data:
     p=Path(key+'.img');p.write_bytes(data);files[name]=p
-  v=np.frombuffer(f.read(I()*64),'f').reshape(-1,16).copy()
+  v=np.frombuffer(read(I()*64),'f').reshape(-1,16).copy()
   v[:,8:12]=np.array(ids)[v[:,8:12].astype(int)]
   total=v[:,12:].sum(1)
   if np.any(total<.0001):raise ValueError('存在未绑定顶点：'+mesh)
   v[:,12:]/=total[:,None]
   v[:,3:6]/=np.maximum(np.linalg.norm(v[:,3:6],axis=1,keepdims=True),1e-8)
+  if unity:sleeve_weights(v,P,mesh)
   faces={}
-  while (j:=I())!=-1:faces.setdefault(j,[]).append(f.read(12))
+  while (j:=I())!=-1:faces.setdefault(j,[]).append(read(12))
   for j,data in faces.items():
-   if j>=len(materials):raise ValueError('模型缺少材质：'+mesh)
+   if j<0 or j>=len(materials):raise ValueError('模型缺少材质：'+mesh)
    tri=np.frombuffer(b''.join(data),'i')
+   if tri.min()<0 or tri.max()>=len(v):raise ValueError('网格索引错误')
    q=v[tri]
    if P[14][0]<P[39][0]:q[:,[0,2,3,5]]*=-1
    a=q.reshape(-1,3,16)
@@ -72,7 +108,7 @@ def read_fbx():
  if min(np.diff(xs))<=0:raise ValueError('Unsupported pose or joint heights')
  ys=[.002,.11,.527,.97,1.065,1.24,1.391,1.464,1.532]
  scale=1.53/(H(58)-low)
- with open('geo','wb') as stream:
+ with open('bind.geo','wb') as stream:
   for key,v,idx in A:
    pos=v[:,:3].copy();n=v[:,3:6].copy();x,y,z=pos.T
    X=(x-P[97][0])*scale;Y=np.interp(y,xs,ys)+np.maximum(y-H(58),0)*scale
@@ -87,10 +123,12 @@ def read_fbx():
      angle=lambda a:np.arctan2(a[1],a[0])
      c=np.cos(angle(t)-angle(s));d=np.sin(angle(t)-angle(s))
      R=np.array([[c,d,0],[-d,c,0],[0,0,1]])
-     weight=((v[:,8:12]==b+j)*v[:,12:]).sum(axis=1)[:,None]
+     weight=(motion.arm_mask(v[:,8:12],b+j)*v[:,12:]).sum(axis=1)[:,None]
      dst+=weight*((pos-P[b+j])@R*(np.linalg.norm(t)/np.linalg.norm(s))+Q[b]-base)
      N+=weight*(n@R-n)
    v[:,:3]=dst;v[:,3:6]=N/np.maximum(np.linalg.norm(N,axis=1,keepdims=True),.0001)
+   for shift in (0,25):motion.fit_hand(v,P,shift,next(k.lower() for k,t in mats.items() if t==key))
+   motion.grip(v,P)
    if __import__('os').getenv('SEKIRO_STYLE','toon')=='toon':
     label=next(k.lower() for k,t in mats.items() if t==key)
     if any(s in label for s in ('face','eye','iris','瞳','顔')):
@@ -133,7 +171,8 @@ def get_image(p):
  with Image.open(p) as src:
   im=src.convert('RGBA');im.thumbnail((2048,2048),Image.Resampling.LANCZOS)
   return im.resize(tuple(max(4,2**round(np.log2(a))) for a in im.size))
-def export(mats,paths,p,target):
+def export(mats,paths,p,target,settings=motion.DEFAULT):
+ motion.write_geo(settings)
  if target.exists():raise ValueError('输出目录已存在，请重新选择。')
  for name,k in mats.items():
   im=adjust(get_image(paths.get(k)),p,group(name))
@@ -150,48 +189,33 @@ def adjust(im,p,g):
  lut=[min(255,max(0,round(((v-128)*p[1]/100+128)*p[0]*p[g]/10000))) for v in range(256)]
  rgb=rgb.point(lut*3);rgb.putalpha(im.getchannel('A'));return rgb
 
-class Viewer:
+from lighting import Lighting,SCENES
+class Viewer(Lighting):
  def __init__(self,w,h,mats,paths):
   import moderngl as gl
   self.ctx=c=gl.create_standalone_context()
-  self.fb=c.simple_framebuffer((w,h));c.enable(gl.DEPTH_TEST)
-  self.reset()
-  self.pr=c.program(vertex_shader="""#version 330
-  in vec3 p,n;in vec2 uv;out vec2 u;out float l;
-  uniform vec2 angles,pan;uniform float zoom;
-  vec3 rotate(vec3 v){
-   vec2 a=cos(angles), b=sin(angles);
-   float x=a.x*v.x+b.x*v.z,z=a.x*v.z-b.x*v.x;
-   return vec3(x,a.y*v.y-b.y*z,b.y*v.y+a.y*z);
-  }
-  void main(){
-   vec3 q=rotate(p-vec3(0,.96,0));
-   gl_Position=vec4(vec2(-q.x*1.30,q.y*.975)*zoom+pan,q.z*.45,1);
-   u=uv;l=.65+.35*max(dot(normalize(rotate(n+vec3(0,.13,0))),normalize(vec3(.4,.7,-1))),0.);
-  }""",fragment_shader="""#version 330
-  uniform sampler2D t;uniform vec4 edit;in vec2 u;in float l;out vec4 c;
-  void main(){vec4 a=texture(t,u);if(a.a<.45)discard;
-   vec3 rgb=clamp(mix(vec3(dot(a.rgb,vec3(.299,.587,.114))),a.rgb,edit.z),0.,1.);
-   c=vec4(clamp(((rgb-.502)*edit.y+.502)*edit.x*edit.w,0.,1.)*l,1.);
-  }""")
+  super().__init__(c,w,h);self.reset()
   self.meshes=[];textures={}
-  with open('geo','rb') as f:
+  self.real_fingers=int(Path('fingers.txt').read_text())>=12
+  self.buffers=[];self.current=motion.DEFAULT
+  with open('bind.geo','rb') as f:
    while head:=f.read(24):
     k,n,m=struct.unpack('<16sii',head);k=k.rstrip(b'\0').decode()
     v=np.frombuffer(f.read(n*64),'f').reshape(n,16);idx=f.read(m*4)
     if k not in textures:
      im=get_image(paths.get(k))
      tex=c.texture(im.size,4,im.tobytes());tex.build_mipmaps();textures[k]=tex
-    va=c.vertex_array(self.pr,[(c.buffer(v[:,:8].tobytes()),'3f 3f 2f','p','n','uv')],c.buffer(idx))
+    buf=c.buffer(v.tobytes());self.buffers.append((buf,v))
+    va=c.vertex_array(self.pr,[(buf,'3f 3f 2f 4f 4f','p','n','uv','bones','weights')],c.buffer(idx))
     self.meshes.append((va,textures[k],group(next(a for a,b in mats.items() if b==k))))
+ def resize_avatar(self,settings):
+  if self.current!=settings:
+   for buf,v in self.buffers:buf.write(motion.proportion(v,settings).tobytes())
+   self.current=settings
  def close(self):
   self.ctx.release()
  def reset(self):self.yaw=self.pitch=self.x=self.y=0.;self.zoom=1.
- def frame(self,p):
-  self.fb.use();self.fb.clear(.115,.148,.184)
-  self.pr['angles'].value=(self.yaw,self.pitch);self.pr['pan'].value=(self.x,self.y);self.pr['zoom'].value=self.zoom
-  for va,t,g in self.meshes:
-   self.pr['edit'].value=tuple(p[j]/100 for j in (0,1,2,g))
-   t.use();va.render()
-  return Image.frombytes('RGB',self.fb.size,self.fb.read()).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
+ def frame(self,p,name='苇名城 · 白天',values=None,dual=False):
+  return self.light_frame(p,name,values or SCENES[name],dual)
+
 
