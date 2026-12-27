@@ -1,0 +1,13 @@
+Kinu 1.0 source
+Pack.cs and SoulsFormats are distributed under GNU GPL v3. See LICENSE.
+SoulsFormats: https://github.com/JKAnderson/SoulsFormats
+ufbx: https://github.com/ufbx/ufbx (MIT option); see ufbx-license.txt.
+Rebuild on Windows using .NET 8 SDK, MinGW GCC 9.2 (32-bit), Python 3.13 and PyInstaller 6.17.
+Copy _internal/bin from this distribution next to studio.py. It contains the runtime, rig data, DDS constants, icon and ZstdSharp.Port 0.8.1.
+dotnet build Pack.csproj -c Release -o rebuilt
+Copy rebuilt/Pack.dll to bin/Pack.dll.
+gcc -O2 -c ufbx.c -o uf.o
+gcc extract.c uf.o -static -o bin/readfbx.exe
+pip install pillow==13.0.0 numpy==2.5.5 moderngl==5.13.0 glcontext==3.3.0 pyinstaller==6.17.0
+python -m PyInstaller --name Kinu --windowed --onedir --noupx --icon bin/kinu.ico --hidden-import glcontext.wgl --collect-all moderngl --collect-all glcontext studio.py
+Copy bin into dist/Kinu/_internal/. Include notices and corresponding source when distributing.

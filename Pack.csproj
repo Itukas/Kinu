@@ -1,0 +1,4 @@
+<Project Sdk="Microsoft.NET.Sdk">
+<PropertyGroup><TargetFramework>net8.0</TargetFramework><OutputType>Exe</OutputType><AssemblyName>Pack</AssemblyName><ImplicitUsings>disable</ImplicitUsings></PropertyGroup>
+<ItemGroup><Reference Include="ZstdSharp"><HintPath>bin/ZstdSharp.dll</HintPath></Reference></ItemGroup>
+</Project>
