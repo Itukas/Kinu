@@ -25,7 +25,7 @@ class Studio:
    f=tk.Frame(parent,bg=color);return f
   top=section(r,bg);top.pack(fill='x',padx=20,pady=13)
   self.label(top,'◈  K I N U',accent,17,True).pack(side='left')
-  self.label(top,'    /    只狼角色工坊    1.3.1',mute).pack(side='left')
+  self.label(top,'    /    只狼角色工坊    1.3.5',mute).pack(side='left')
   self.action=self.btn(top,'导出 MOD  ↗',self.save,True);self.action.pack(side='right')
   self.btn(top,'导入 FBX / KINU',self.open).pack(side='right',padx=9)
   self.status=self.label(r,'准备就绪   ·   支持带骨骼、权重和 UV 的人形 FBX 和 Unity 导出的 .kinu',mute);self.status.pack(side='bottom',anchor='w',padx=21,pady=10)
@@ -51,7 +51,7 @@ class Studio:
   right,env,shape=self.sides
   self.shape=[]
   self.label(shape,'比例会写入 MOD · 建议小幅调整',accent,9).pack(pady=5)
-  for i,(label,lo,hi) in enumerate([('整体高度 %',90,110),('头部大小 %',75,125),('肩宽 %',80,120),('躯干宽度 %',75,125),('手臂长度 %',90,110),('腿长 %',90,110),('右手前移 mm',-40,40),('脚底高度 mm',-40,40)]):
+  for i,(label,lo,hi) in enumerate([('整体高度 %',90,110),('头部大小 %',75,125),('肩宽 %',80,120),('躯干宽度 %',75,125),('手臂长度 %',90,110),('腿长 %',90,110),('右手前移 mm',-40,40),('脚底高度 mm',-40,40),('手指长度 %',40,130)]):
    var=tk.IntVar(value=motion.DEFAULT[i]);self.shape.append(var)
    row=section(shape,panel);row.pack(fill='x',padx=13,pady=(3,0))
    self.label(row,label).pack(side='left')
@@ -59,7 +59,7 @@ class Studio:
    tk.Scale(shape,from_=lo,to=hi,orient='horizontal',showvalue=False,variable=var,highlightthickness=0,bd=0,sliderlength=14,width=11,bg=accent,activebackground='#ffd09c',troughcolor=slate).pack(fill='x',padx=14,pady=1)
    var.trace_add('write',self.schedule)
   self.btn(shape,'重置比例',self.reset_shape).pack(fill='x',padx=12,pady=5)
-  self.label(shape,'右手自然握持 · 不锁定刀柄',mute,9).pack()
+  self.label(shape,'双手轻弯 · 不锁定刀柄',mute,9).pack()
   self.scene=tk.StringVar(value='苇名城 · 白天');self.dual=tk.BooleanVar(value=False)
   self.env=[];self.fire_timer=None
   self.label(env,'仅影响预览，不写入 MOD',accent).pack(anchor='w',padx=12,pady=(0,6))
@@ -200,7 +200,7 @@ class Studio:
   missing=len(m)-len(self.paths)
   self.say(f'{len(m)-missing} / {len(m)} 个材质已匹配   ·   '+('请为缺失材质选择贴图' if missing else '可调整颜色或导出角色包'))
   if self.v:self.v.close();self.v=None
-  self.v=Viewer(600,800,m,self.paths);self.info.config(text=f'{n:,} 面 · 手指'+('骨骼' if self.v.real_fingers else '估算'));self.draw()
+  self.v=Viewer(600,800,m,self.paths);self.info.config(text=f'{n:,} 面 · 手指'+('骨骼' if self.v.real_fingers else '信息不全'));self.draw()
  def describe(self,*a):
   if self.data and self.lst.curselection():
    k=list(self.data[0].values())[self.lst.curselection()[0]]
@@ -259,10 +259,10 @@ def check(src,target):
    app.scene.set('苇名城 · 白天');app.environment()
    app.v.frame(app.vals()).save(target/'front.png')
    focus(app.v);app.v.frame(colors,'工作室').save(target/'grip.png')
-   app.v.resize_avatar((102,110,95,90,103,102,3,0))
+   app.v.resize_avatar((102,110,95,90,103,102,3,0,65))
    app.v.frame(colors,'工作室').save(target/'resized.png')
    app.v.resize_avatar(motion.DEFAULT)
-   out=export(app.data[0],app.paths,app.vals(),target/'mod')
+   out=export(app.data[0],app.paths,app.vals(),target/'mod',motion.DEFAULT[:-1]+(65,))
    (target/'result.txt').write_text(str(len(app.paths))+' matched\n'+out,encoding='utf8')
    app.quit()
   app.open(src);root.after(100,poll);root.mainloop()
